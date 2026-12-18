@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automation-native campus network design</title>
+<meta name="description" content="A visual walk-through of an automation-native campus network design for a 2,000 user, 10-floor building: data models, templates, Ansible deployment, validation and streaming telemetry.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f7fc;--surface:#fff;--ink:#17202e;--muted:#566275;--line:#dbe2ee;
+  --c1:#2563eb;--c2:#7c3aed;--c3:#059669;--c4:#d97706;--c5:#db2777;--c6:#0891b2;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+a{color:var(--c1)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header.top{padding:44px 0 8px}
+.kicker{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--c2)}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:8px 0 10px;
+  background:linear-gradient(90deg,var(--c1),var(--c2) 45%,var(--c5));-webkit-background-clip:text;background-clip:text;color:transparent}
+.bar{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4),var(--c5),var(--c6));margin:14px 0 18px;max-width:420px}
+.lede{font-size:18px;color:var(--muted);max-width:760px;margin:0 0 18px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0 6px}
+.fact{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;border-top:4px solid var(--c)}
+.fact b{display:block;font-size:26px;line-height:1.1;color:var(--c)}
+.fact span{font-size:13px;color:var(--muted)}
+nav.also{font-size:14px;color:var(--muted);margin:16px 0 0}
+section{padding:34px 0 6px}
+h2{font-size:26px;margin:0 0 6px}
+h3{font-size:18px;margin:26px 0 8px}
+.intro{color:var(--muted);max-width:760px;margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;border-top:4px solid var(--c,var(--c1))}
+.card h4{margin:0 0 4px;font-size:16px;color:var(--c,var(--c1))}
+.card p{margin:0;font-size:15px}
+.card .sub{margin-top:8px;font-size:13px;color:var(--muted)}
+.tag{display:inline-block;font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--c,var(--c1));margin-bottom:6px}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){.vs{grid-template-columns:1fr}}
+.vs .card ul{margin:8px 0 0;padding-left:18px;font-size:15px}
+.vs .card li{margin:4px 0}
+/* concept flow */
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:6px 0 4px}
+.step{flex:1 1 150px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;border-top:4px solid var(--c)}
+.step .eq{font:500 12px var(--mono);color:var(--c);text-transform:uppercase;letter-spacing:.04em}
+.step b{display:block;margin:4px 0 2px;font-size:16px}
+.step span{font-size:13px;color:var(--muted)}
+.arrow{align-self:center;font-size:20px;color:var(--muted)}
+@media(max-width:700px){.arrow{display:none}}
+figure{margin:16px 0;background:#0f1626;border-radius:14px;padding:10px;border:1px solid #1d2842}
+figure img{display:block;width:100%;height:auto;border-radius:8px}
+figcaption{color:#aab6cf;font-size:13px;padding:8px 6px 2px}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:#f8fafd}
+tr:last-child td{border-bottom:0}
+td.c{border-left:4px solid var(--c)}
+code{font:500 13px var(--mono);background:#eef2fa;border-radius:5px;padding:1px 6px}
+.tw{overflow-x:auto;border-radius:12px}
+.pl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;counter-reset:p}
+.pl .card{counter-increment:p;position:relative;padding-top:28px}
+.pl .card::before{content:counter(p,decimal-leading-zero);position:absolute;top:8px;left:18px;font:500 12px var(--mono);color:var(--c)}
+.pl .card h4{font-size:15px}
+.pl .card p{font-size:14px;color:var(--muted)}
+pre{background:#0f1626;color:#d7e0f3;border-radius:12px;padding:14px 16px;overflow-x:auto;font:400 13px/1.55 var(--mono);margin:10px 0}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:10px 0 16px}
+.note{background:#fffaf0;border:1px solid #f3dfb5;border-left:5px solid var(--c4);border-radius:10px;padding:12px 16px;font-size:15px;margin:16px 0}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.links a{display:block;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--ink)}
+.links a b{display:block;color:var(--c1)}
+.links a span{font-size:13px;color:var(--muted)}
+footer{padding:30px 0 50px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Company ABC · 2,000 users · 10 floors</div>
+  <h1>Automation-native campus network design</h1>
+  <div class="bar"></div>
+  <p class="lede">The network is designed as data first. Device configuration is rendered from schema-validated models, deployed by Ansible and checked back against the same models. This page is a visual tour of the repo; <a href="design.md">design.md</a> is the full document.</p>
+  <div class="facts">
+    <div class="fact" style="--c:var(--c1)"><b>12</b><span>devices: 2 WAN, 4 core, 4 aggregation, 2 access shown</span></div>
+    <div class="fact" style="--c:var(--c2)"><b>2</b><span>failure domains, FD-A and FD-B</span></div>
+    <div class="fact" style="--c:var(--c3)"><b>6</b><span>overlay segments (VNIs)</span></div>
+    <div class="fact" style="--c:var(--c4)"><b>8</b><span>JSON-schema-governed data models</span></div>
+    <div class="fact" style="--c:var(--c5)"><b>416 / 0</b><span>validation checks passed / failed</span></div>
+  </div>
+  <nav class="also">On this page: <a href="#idea">The idea</a> · <a href="#design">The design</a> · <a href="#models">Data models</a> · <a href="#build">Build and change</a> · <a href="#proof">Validation and telemetry</a> · <a href="#repo">Repo map</a></nav>
+</header>
+
+<section id="idea">
+  <h2>The idea</h2>
+  <p class="intro">Most designs are documents that describe intent but are not connected to what runs on the devices. They drift apart as engineers edit one and forget the other. Here the deployed network is an output of the data, so a mismatch is a bug in the pipeline, not a documentation gap.</p>
+
+  <div class="vs">
+    <div class="card" style="--c:var(--c5)">
+      <span class="tag">Classic approach</span>
+      <h4>Documents and hand-kept alignment</h4>
+      <ul>
+        <li>Diagrams, spreadsheets and config templates describe intent separately.</li>
+        <li>Correctness depends on people keeping them in step.</li>
+        <li>Automation built on top automates outputs, so it falls out of sync when intent changes.</li>
+      </ul>
+    </div>
+    <div class="card" style="--c:var(--c3)">
+      <span class="tag">Automation-native approach</span>
+      <h4>Intent as versioned data</h4>
+      <ul>
+        <li>Models describe devices, addressing, services and monitoring.</li>
+        <li>Configuration is rendered through templates and pushed by automation.</li>
+        <li>Validation compares rendered config with the model before and after deployment.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Six elements of the design</h3>
+  <div class="cards">
+    <div class="card" style="--c:var(--c1)"><h4>Deterministic topology</h4><p>One repeatable pattern applied everywhere.</p></div>
+    <div class="card" style="--c:var(--c2)"><h4>Abstraction</h4><p>Devices grouped into reusable roles, not configured one by one.</p></div>
+    <div class="card" style="--c:var(--c3)"><h4>Machine-friendly data</h4><p>Intent held as structured, schema-validated data.</p></div>
+    <div class="card" style="--c:var(--c4)"><h4>Single source of truth</h4><p>Every fact stored once, never duplicated.</p></div>
+    <div class="card" style="--c:var(--c5)"><h4>Declarative state</h4><p>Define the outcome; automation works out the steps.</p></div>
+    <div class="card" style="--c:var(--c6)"><h4>Streaming telemetry</h4><p>Continuous state reporting instead of periodic checks.</p></div>
+  </div>
+
+  <h3>The core flow</h3>
+  <div class="flow">
+    <div class="step" style="--c:var(--c1)"><div class="eq">schema + values</div><b>Data model</b><span>Models in <code>models/</code>, schemas in <code>schemas/</code></span></div>
+    <div class="arrow">→</div>
+    <div class="step" style="--c:var(--c2)"><div class="eq">model + template</div><b>Rendered config</b><span>Jinja2 templates, output in <code>config/</code></span></div>
+    <div class="arrow">→</div>
+    <div class="step" style="--c:var(--c3)"><div class="eq">playbook + config</div><b>Deployed config</b><span>Ansible pushes to the devices</span></div>
+    <div class="arrow">→</div>
+    <div class="step" style="--c:var(--c5)"><div class="eq">validation</div><b>Model vs config</b><span>Same lookup functions as the templates</span></div>
+  </div>
+
+  <figure>
+    <img src="diagram/automation-native-data-model-pipeline.svg" alt="Pipeline from NetBox through YAML data models to static artifacts, device deployment and post-build validation" loading="lazy">
+    <figcaption>The pipeline: one source of truth feeds diagrams, patching tables, device configuration, telemetry and tests.</figcaption>
+  </figure>
+</section>
+
+<section id="design">
+  <h2>The design</h2>
+  <p class="intro">Company ABC is opening a new 2,000 user campus in a 10-floor building. The three business needs map directly to technical choices.</p>
+
+  <div class="tw"><table>
+    <tr><th>Business requirement</th><th>Technical answer</th></tr>
+    <tr><td class="c" style="--c:var(--c1)">Onboard starters, moves and floor-capacity changes quickly, without service risk</td><td>Layer 3 routed-access EVPN-VXLAN fabric. Zero-trust access ports with identity-driven access.</td></tr>
+    <tr><td class="c" style="--c:var(--c2)">Segment voice, data, wireless, cameras and IPTV so one domain cannot degrade or expose another</td><td>Macro-segmentation with VRF isolation. Micro-segmentation and QoS policy inside a tenant.</td></tr>
+    <tr><td class="c" style="--c:var(--c3)">Make BAU change fast, low-risk and auditable</td><td>Single source of truth and infrastructure as code. CI/CD with automated validation. Streaming telemetry and closed-loop auditing.</td></tr>
+  </table></div>
+
+  <h3>Topology: two failure domains</h3>
+  <p class="intro">Five tiers from regional data centre or cloud colo, through WAN, core and aggregation, to access. Every tier is dual-homed, and the two failure domains each hold a full WAN-to-aggregation stack.</p>
+  <figure>
+    <img src="diagram/physical.svg" alt="Physical topology with failure domain A and B, each with a WAN router, two core routers and two aggregation switches, and access switches on every floor" loading="lazy">
+    <figcaption>Physical topology. Backbone, core and inter-plane links run at 100 Gbps; the two WAN circuits are 10 Gbps each.</figcaption>
+  </figure>
+
+  <div class="cards">
+    <div class="card" style="--c:var(--c1)"><h4>Underlay</h4><p>One BGP transport. A single AS, 65100, covers WAN, core, aggregation and access over iBGP. Only the two ISP links are eBGP.</p></div>
+    <div class="card" style="--c:var(--c2)"><h4>Overlay</h4><p>EVPN-VXLAN on top. Access switches are the VTEPs. Core and aggregation are plain layer 3 transit.</p></div>
+    <div class="card" style="--c:var(--c6)"><h4>Route reflectors</h4><p>The four core routers reflect L2VPN EVPN routes. Each access switch peers with the two cores in its own failure domain; the cores full-mesh each other.</p></div>
+    <div class="card" style="--c:var(--c3)"><h4>Access security</h4><p>802.1X network access control on every endpoint port, with RADIUS hosted in the hub data centre.</p></div>
+    <div class="card" style="--c:var(--c4)"><h4>Resiliency</h4><p>Dual WAN routers, dual ISP or colo circuits, and two-way physical and logical diversity at every tier.</p></div>
+    <div class="card" style="--c:var(--c5)"><h4>Endpoint speeds</h4><p>1 Gbps or 10 Gbps per endpoint port.</p></div>
+  </div>
+
+  <h3>Overlay segments</h3>
+  <p class="intro">The VNI-to-VLAN table in the logical topology model is the one place these are defined. The endpoint service model refers to it.</p>
+  <div class="tw"><table>
+    <tr><th>VNI</th><th>VLAN</th><th>Segment</th></tr>
+    <tr><td class="c" style="--c:var(--c1)"><code>10</code></td><td><code>10</code></td><td>Campus users</td></tr>
+    <tr><td class="c" style="--c:var(--c2)"><code>20</code></td><td><code>20</code></td><td>Security cameras</td></tr>
+    <tr><td class="c" style="--c:var(--c3)"><code>30</code></td><td><code>30</code></td><td>Voice (VoIP)</td></tr>
+    <tr><td class="c" style="--c:var(--c4)"><code>40</code></td><td><code>40</code></td><td>Wireless AP management</td></tr>
+    <tr><td class="c" style="--c:var(--c5)"><code>50</code></td><td><code>50</code></td><td>IPTV multicast</td></tr>
+    <tr><td class="c" style="--c:var(--c6)"><code>999</code></td><td><code>999</code></td><td>Critical services (fallback)</td></tr>
+  </table></div>
+
+  <figure>
+    <img src="diagram/logical.svg" alt="Logical topology showing BGP underlay and EVPN overlay" loading="lazy">
+    <figcaption>Logical topology: the BGP underlay and the EVPN route-reflector peering.</figcaption>
+  </figure>
+
+  <div class="note"><b>Out of scope on purpose.</b> The management network, the Wi-Fi network and the authentication platform are not covered in detail. This is a demonstration design, so some placeholders remain in the rendered configs, such as WAN ACL entries and vault references for BGP passwords.</div>
+</section>
+
+<section id="models">
+  <h2>Data models</h2>
+  <p class="intro">Each model is YAML governed by a JSON Schema. Four are design-driven; three describe device roles; one more covers the management network.</p>
+
+  <figure style="background:#0f1626">
+    <img src="diagram/data-model-relationships.svg" alt="How the data models relate to each other" loading="lazy">
+    <figcaption>How the models depend on one another.</figcaption>
+  </figure>
+
+  <h3>Design-driven models</h3>
+  <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+    <div class="card" style="--c:var(--c1)"><span class="tag">Physical topology</span><p>Ground-truth inventory of hardware and cabling. Layer 1 and 2 only, with two failure domains and every access switch dual-homed.</p><div class="sub"><a href="models/physical%20topology.yaml">model</a> · <a href="schemas/physical-topology.schema.json">schema</a></div></div>
+    <div class="card" style="--c:var(--c2)"><span class="tag">Logical topology</span><p>IP addressing, the BGP underlay and the EVPN-VXLAN overlay. One flag per core makes it a route reflector; a filter derives the full peering.</p><div class="sub"><a href="models/logical%20topology.yaml">model</a> · <a href="schemas/logical-topology.schema.json">schema</a></div></div>
+    <div class="card" style="--c:var(--c3)"><span class="tag">Endpoint service</span><p>Per-port policy for access switches: VLANs, 802.1X and MAB, DHCP snooping, IP source guard, ARP inspection and edge QoS. A default profile plus per-port overrides.</p><div class="sub"><a href="models/endpoint%20service.yaml">model</a> · <a href="schemas/endpoint-service.schema.json">schema</a></div></div>
+    <div class="card" style="--c:var(--c5)"><span class="tag">Telemetry</span><p>What each device streams, to which collector and how often. Destinations, sensor groups and per-role subscriptions.</p><div class="sub"><a href="models/telemetry.yaml">model</a> · <a href="schemas/telemetry.schema.json">schema</a></div></div>
+  </div>
+
+  <h3>Device role models</h3>
+  <div class="tw"><table>
+    <tr><th>Role</th><th>Platform</th><th>Template</th></tr>
+    <tr><td class="c" style="--c:var(--c6)">WAN edge</td><td>Catalyst 8000</td><td><a href="templates/catalyst%208000.j2">catalyst 8000.j2</a></td></tr>
+    <tr><td class="c" style="--c:var(--c2)">Core and aggregation</td><td>Nexus 93240</td><td><a href="templates/nexus%2093240.j2">nexus 93240.j2</a></td></tr>
+    <tr><td class="c" style="--c:var(--c4)">Access</td><td>Catalyst 9000</td><td><a href="templates/catalyst%209000.j2">catalyst 9000.j2</a></td></tr>
+  </table></div>
+</section>
+
+<section id="build">
+  <h2>Build and change</h2>
+  <p class="intro">A site is built by one master playbook. Day-two changes use a separate playbook and record the change in the model so the next render includes it.</p>
+
+  <h3>Site build: <code>site.yml</code></h3>
+  <div class="pl">
+    <div class="card" style="--c:var(--c1)"><h4>Validate and render</h4><p>Pre-flight check of the rendered CLI against the model.</p></div>
+    <div class="card" style="--c:var(--c2)"><h4>Baseline build</h4><p>Platform baseline for each role.</p></div>
+    <div class="card" style="--c:var(--c3)"><h4>Physical topology</h4><p>Hostnames, interfaces and point-to-point links.</p></div>
+    <div class="card" style="--c:var(--c4)"><h4>Logical topology</h4><p>Loopbacks, addressing, BGP and the EVPN overlay.</p></div>
+    <div class="card" style="--c:var(--c5)"><h4>Streaming telemetry</h4><p>Telemetry subscriptions on every device.</p></div>
+  </div>
+<pre>ansible-playbook playbooks/site.yml                  # validates, then pushes config to real devices
+ansible-playbook playbooks/site.yml -e deploy=false  # validates and renders, touches no device</pre>
+
+  <h3>Day-two change: provision an access port</h3>
+<pre>ansible-playbook playbooks/bau_endpoint_provisioning.yml \
+    -e switch_name=abc-hq-f01-acc-01 -e interface_name=GigabitEthernet1/0/5 \
+    -e vlan=20 -e voice_vlan=30 -e description="Marketing desk move, INC0012345"</pre>
+  <p class="intro">Run from <code>ansible_resources/</code>. The helper <a href="scripts/set_endpoint_port.py">set_endpoint_port.py</a> writes the same change into the endpoint service model, so the model keeps matching the device.</p>
+</section>
+
+<section id="proof">
+  <h2>Validation and telemetry</h2>
+  <p class="intro">Two different checks. Validation shows the configuration matches the model. Telemetry shows the network is behaving.</p>
+
+  <h3>Validation report</h3>
+  <div class="stat">
+    <div class="fact" style="--c:var(--c1)"><b>12</b><span>devices checked</span></div>
+    <div class="fact" style="--c:var(--c3)"><b>416</b><span>checks passed</span></div>
+    <div class="fact" style="--c:var(--c5)"><b>0</b><span>checks failed</span></div>
+    <div class="fact" style="--c:var(--c4)"><b>2</b><span>known-gap skips</span></div>
+  </div>
+  <p class="intro">From the report generated on 5 September 2026. The two skips are a documented gap: the WAN routers' eBGP peers have no derivable local IP in the model. See the <a href="validation_report.md">full report</a>.</p>
+
+  <h3>Telemetry: what validation cannot see</h3>
+  <p class="intro">The sample dataset covers 30 minutes across twelve devices. A CRC error burst on an access uplink drops both of its EVPN route-reflector sessions for about a minute, then they recover. Config validation would only confirm the neighbor statement was pushed; telemetry shows the session actually went down.</p>
+  <figure>
+    <img src="fabric-telemetry-dashboard-dark.png" alt="Dark fabric telemetry dashboard showing link utilisation, session table and event log" loading="lazy">
+    <figcaption>Fabric telemetry dashboard for the scenario above.</figcaption>
+  </figure>
+</section>
+
+<section id="repo">
+  <h2>Repo map</h2>
+  <div class="tw"><table>
+    <tr><th>Flow step</th><th>Folder</th><th>Holds</th></tr>
+    <tr><td class="c" style="--c:var(--c1)">Schema</td><td><a href="schemas/"><code>schemas/</code></a></td><td>One JSON Schema per data model</td></tr>
+    <tr><td class="c" style="--c:var(--c2)">Values (data model)</td><td><a href="models/"><code>models/</code></a></td><td>Topology, logical, endpoint, telemetry and role models</td></tr>
+    <tr><td class="c" style="--c:var(--c3)">Template</td><td><a href="templates/"><code>templates/</code></a></td><td>Jinja2 templates per platform and per model</td></tr>
+    <tr><td class="c" style="--c:var(--c4)">Rendered config</td><td><a href="config/"><code>config/</code></a></td><td>One configuration file per device</td></tr>
+    <tr><td class="c" style="--c:var(--c5)">Playbook</td><td><a href="ansible_resources/"><code>ansible_resources/</code></a></td><td>Playbooks, inventory, filter plugin, collection requirements</td></tr>
+    <tr><td class="c" style="--c:var(--c6)">Validation</td><td><a href="scripts/"><code>scripts/</code></a></td><td>Render, validate and schema scripts, plus the report</td></tr>
+  </table></div>
+
+  <h3>Read next</h3>
+  <div class="links">
+    <a href="design.md"><b>design.md</b><span>The full design document</span></a>
+    <a href="Rack_Patching_Record.md"><b>Rack patching record</b><span>Rack elevation and patching matrix for the facility team</span></a>
+    <a href="validation_report.md"><b>Validation report</b><span>Every check, per device</span></a>
+    <a href="config/abc-hq-wan-01.cfg"><b>Example rendered config</b><span>abc-hq-wan-01, all four stages</span></a>
+  </div>
+</section>
+
+<footer>A demonstration design. Diagrams and the telemetry dashboard are the ones in this repo.</footer>
+</div>
+</body>
+</html>
